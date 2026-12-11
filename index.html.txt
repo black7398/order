@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>小站訂貨與生產計劃管理系統 v3 (雲端同步版)</title>
+<!-- 內建 SheetJS 讓使用者可直接選取本機 .xlsx 匯入主檔與配方 -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --primary: #0058a3;
+    --primary-dark: #003e75;
+    --accent: #ffdb00;
+    --border: #d8dee6;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --warn-bg: #fef3c7;
+    --warn-text: #92400e;
+    --danger-bg: #fee2e2;
+    --danger-text: #991b1b;
+    --ok-bg: #dcfce7;
+    --ok-text: #166534;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+  }
+  header {
+    background: var(--primary);
+    color: #fff;
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 17px;
+  }
+  .brand-badge {
+    background: var(--accent);
+    color: #003e75;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .sync-status {
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.16);
+    color: #fff;
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .toolbar label { font-size: 12px; opacity: 0.9; }
+  .toolbar input[type="date"] {
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: none;
+    font-size: 13px;
+  }
+  .pill {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.25);
+  }
+  .pill-warn { background: #fef3c7; color: #92400e; }
+  .pill-danger { background: #fee2e2; color: #991b1b; }
+  .btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .btn:hover { background: #f3f4f6; }
+  .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-accent { background: var(--accent); color: #003e75; border-color: #e6c500; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+  .btn-danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+
+  nav.tabs {
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+  }
+  nav.tabs button {
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  nav.tabs button.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+  }
+  main {
+    max-width: 1480px;
+    margin: 16px auto;
+    padding: 0 16px 40px;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+  }
+  .card h2 {
+    margin: 0 0 12px;
+    font-size: 16px;
+    color: var(--primary-dark);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 960px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+  }
+  .form-group { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .form-group label { font-size: 12px; font-weight: 600; color: #374151; }
+  input[type="text"], input[type="number"], select, textarea {
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(0,88,163,0.15);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+  th {
+    background: #eef2f7;
+    font-weight: 700;
+    color: #1e293b;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  td.num, th.num { text-align: right; }
+  td.center, th.center { text-align: center; }
+  .table-wrap {
+    max-height: 560px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .cell-input {
+    width: 66px;
+    padding: 4px 6px;
+    text-align: right;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .badge-5986 { background: #dbeafe; color: #1e40af; }
+  .badge-7986 { background: #f3e8ff; color: #6b21a8; }
+  .badge-direct { background: #dcfce7; color: #166534; }
+  .badge-bakery { background: #ffedd5; color: #9a3412; }
+
+  .ac-wrap { position: relative; width: 100%; }
+  .ac-list {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    background: #fff;
+    border: 1px solid var(--primary);
+    border-radius: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+    z-index: 50;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+    display: none;
+  }
+  .ac-item {
+    padding: 7px 10px;
+    cursor: pointer;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 12px;
+  }
+  .ac-item:hover, .ac-item.active { background: #eff6ff; }
+  .ac-item strong { color: var(--primary); font-family: monospace; font-size: 13px; }
+  .ac-meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+  .alert-box { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 13px; }
+  .alert-warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid #fcd34d; }
+  .alert-info { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+
+  @media print {
+    header, nav.tabs, .no-print { display: none !important; }
+    body { background: #fff; }
+    main { margin: 0; padding: 0; max-width: 100%; }
+    .card { border: none; box-shadow: none; padding: 0; page-break-after: always; }
+    .tab-panel { display: none !important; }
+    #tab-print { display: block !important; }
+    table { font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="brand-badge">IKEA 小站 v3</span>
+    <span>訂貨與生產計劃管理系統</span>
+    <span class="sync-status" id="syncStatusText">未連結雲端（本機模式）</span>
+  </div>
+  <div class="toolbar">
+    <label>訂貨基準日(週一)：</label>
+    <input type="date" id="baseDateInput" />
+    <span class="pill pill-warn" id="badgeMissingInv" onclick="jumpToMissing('inv')">待填庫存：0</span>
+    <span class="pill pill-danger" id="badgeMissingSched" onclick="jumpToMissing('sched')">未排進貨日：0</span>
+    <button class="btn btn-sm btn-accent" onclick="configureGasUrl()">設定 GAS 網址</button>
+    <button class="btn btn-sm" onclick="syncFromCloud()">從雲端重整</button>
+    <button class="btn btn-sm" onclick="document.getElementById('importXlsxFile').click()">匯入 Excel (.xlsx)</button>
+    <input type="file" id="importXlsxFile" accept=".xlsx,.xls" style="display:none" onchange="importExcelWorkbook(event)" />
+    <button class="btn btn-sm" onclick="exportBackup()">匯出 JSON</button>
+    <button class="btn btn-sm" onclick="document.getElementById('importJsonFile').click()">匯入 JSON</button>
+    <input type="file" id="importJsonFile" accept=".json" style="display:none" onchange="importBackup(event)" />
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="active" data-tab="tab-catalog" onclick="switchTab('tab-catalog', this)">1. 新品建檔 &amp; 配方扣帳</button>
+  <button data-tab="tab-sales" onclick="switchTab('tab-sales', this)">2. POS銷售貼上 &amp; 預估銷售</button>
+  <button data-tab="tab-order" onclick="switchTab('tab-order', this)">3. 訂貨計算 &amp; 進貨排程</button>
+  <button data-tab="tab-print" onclick="switchTab('tab-print', this)">4. 訂貨單 &amp; 備貨/麵包生產表</button>
+</nav>
+
+<main>
+  <!-- TAB 1 -->
+  <section id="tab-catalog" class="tab-panel active">
+    <div class="grid-2">
+      <div class="card">
+        <h2>新增／編輯品項主檔（整合 DATA / 原料驗收 / 食材DATA）</h2>
+        <div class="grid-2">
+          <div class="form-group">
+            <label>品項類型</label>
+            <select id="itemType" onchange="toggleFormMode()">
+              <option value="5986">5986 組合販售品（由原物料扣帳）</option>
+              <option value="7986">7986 / S 原物料（可勾選直售或麵包類）</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>貨號（No. / Item No.）</label>
+            <input type="text" id="itemCode" placeholder="例如 598631125 或 798613028" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label>品名 / 餐點名稱</label>
+            <input type="text" id="itemName" placeholder="輸入中文品名" />
+          </div>
+          <div class="form-group">
+            <label>售價（含稅，僅販售品需填）</label>
+            <input type="number" id="itemPrice" value="0" min="0" />
+          </div>
+        </div>
+
+        <div id="rawFields">
+          <div class="grid-3">
+            <div class="form-group">
+              <label>廠編（Vendor No.）</label>
+              <input type="text" id="rawVendorId" placeholder="如 TE0072" />
+            </div>
+            <div class="form-group">
+              <label>廠商名稱</label>
+              <input type="text" id="rawVendor" placeholder="如 日燦" />
+            </div>
+            <div class="form-group">
+              <label>訂貨單位</label>
+              <input type="text" id="rawUnitName" value="箱" />
+            </div>
+          </div>
+          <div class="grid-4">
+            <div class="form-group">
+              <label>最小單位(規格)</label>
+              <input type="number" id="rawMinUnit" value="1" step="any" />
+            </div>
+            <div class="form-group">
+              <label>包數(一箱包數)</label>
+              <input type="number" id="rawPacks" value="1" step="any" />
+            </div>
+            <div class="form-group">
+              <label>安全係數</label>
+              <input type="number" id="rawSafety" value="1.05" step="0.01" />
+            </div>
+            <div class="form-group">
+              <label>備貨類別</label>
+              <select id="rawCategory">
+                <option value="prep">一般備貨生產</option>
+                <option value="bakery">麵包生產（退冰/烘烤）</option>
+                <option value="supply">包材/耗材（免列備貨表）</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="rawDirectSale" />
+              <span>此原物料同時為「直接販售品」（如礦泉水、瓶裝飲料，POS 銷售直接 1:1 扣帳）</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="comboFields">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0;">
+            <strong style="font-size:13px;color:#003e75;">組合扣帳配方（輸入原物料貨號或關鍵字顯示提示）</strong>
+            <button type="button" class="btn btn-sm" onclick="addRecipeRow()">+ 增加一項原料</button>
+          </div>
+          <div id="recipeRowsContainer"></div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px;">
+          <button type="button" class="btn btn-primary" onclick="saveNewItem()">儲存並同步雲端</button>
+          <button type="button" class="btn" onclick="clearNewItemForm()">清空表單</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>已建檔品項清單（點擊可帶入編輯）</span>
+          <input type="text" id="catalogSearch" placeholder="搜尋貨號、品名或廠商..." oninput="renderCatalogTable()" style="width:220px;" />
+        </h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>類型</th>
+                <th>貨號</th>
+                <th>品名</th>
+                <th>對應扣帳配方 / 箱規</th>
+                <th class="center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="catalogTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2 -->
+  <section id="tab-sales" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>
+          <span>貼上上週平日銷售（週一～週五 POS Toplist）</span>
+          <button class="btn btn-sm" onclick="clearPosBox('wd')">清空</button>
+        </h2>
+        <textarea id="pasteWeekday" rows="5" style="width:100%;" placeholder="從公司系統或 Excel 整段複製貼上（包含 No. 貨號 與 Qty. 數量欄位）..." oninput="parsePosPaste()"></textarea>
+        <div id="wdParseStatus" style="margin-top:6px;font-size:12px;color:var(--muted);">尚未貼上平日資料</div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>貼上上週假日銷售（週六～週日 POS Toplist）</span>
+          <button class="btn btn-sm" onclick="clearPosBox('we')">清空</button>
+        </h2>
+        <textarea id="pasteWeekend" rows="5" style="width:100%;" placeholder="從公司系統或 Excel 整段複製貼上（包含 No. 貨號 與 Qty. 數量欄位）..." oninput="parsePosPaste()"></textarea>
+        <div id="weParseStatus" style="margin-top:6px;font-size:12px;color:var(--muted);">尚未貼上假日資料</div>
+      </div>
+    </div>
+
+    <div id="unmatchedAlert" class="alert-box alert-warn" style="display:none;"></div>
+
+    <div class="card">
+      <h2>
+        <span>預估銷售（未來一週每日販售數量，連動訂貨與現場備貨）</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" id="forecastSearch" placeholder="篩選銷售貨號或餐點..." oninput="renderForecastTable()" style="width:180px;" />
+          <button class="btn btn-sm btn-primary" onclick="applyAverageToForecast()">一鍵套用上週日均至未來一週</button>
+        </div>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead id="forecastThead"></thead>
+          <tbody id="forecastTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3 -->
+  <section id="tab-order" class="tab-panel">
+    <div class="card">
+      <h2>
+        <span>訂貨計算 &amp; 進貨排程（無條件進位：1.3→2、0.3→1）</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <select id="orderFilter" onchange="renderOrderTable()">
+            <option value="active">僅顯示有需求或有庫存品項</option>
+            <option value="all">顯示全部原物料</option>
+            <option value="missing_inv">僅顯示未填盤點庫存</option>
+            <option value="missing_sched">僅顯示需叫貨但未排進貨日</option>
+          </select>
+          <input type="text" id="orderSearch" placeholder="搜尋廠商、貨號、品名..." oninput="renderOrderTable()" style="width:180px;" />
+          <button class="btn btn-sm btn-primary" onclick="autoScheduleOrders()">一鍵自動分配進貨日</button>
+        </div>
+      </h2>
+      <div class="alert-box alert-info">
+        提示：在「盤點庫存」與「上週一(週一/二到貨)」欄位輸入數字後，按 <strong>Enter</strong> 或 <strong>↓</strong> 可快速跳下一列，且每次修改會自動同步至雲端 Google Sheets。
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead id="orderThead"></thead>
+          <tbody id="orderTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4 -->
+  <section id="tab-print" class="tab-panel">
+    <div class="card no-print">
+      <h2>
+        <span>作業單輸出、歷史歸檔與列印</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-accent" onclick="archiveOrderToCloud()">寫入雲端訂貨歷史紀錄 (OrderHistory)</button>
+          <button class="btn btn-primary" onclick="window.print()">一鍵列印作業單</button>
+        </div>
+      </h2>
+    </div>
+
+    <div class="card">
+      <h2 id="printOrderTitle">小站廠商訂貨單</h2>
+      <table>
+        <thead id="printOrderThead"></thead>
+        <tbody id="printOrderTbody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2 id="printPrepTitle">備貨生產 1（一般食材備貨與退冰計劃）</h2>
+      <table>
+        <thead id="printPrepThead"></thead>
+        <tbody id="printPrepTbody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2 id="printBakeryTitle">麵包生產計劃（麵包與熱狗堡類退冰/備貨）</h2>
+      <table>
+        <thead id="printBakeryThead"></thead>
+        <tbody id="printBakeryTbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const LOCAL_CACHE_KEY = "kiosk_system_state_v3";
+const GAS_URL_KEY = "kiosk_gas_webapp_url";
+let saveTimer = null;
+
+let state = {
+  baseDate: "2026-12-07",
+  rawList: [],
+  recipesList: [],
+  salesData: {},
+  forecast: {},
+  inventory: {},
+  unmatchedPos: []
+};
+
+function getGasUrl() {
+  return localStorage.getItem(GAS_URL_KEY) || "";
+}
+
+function setSyncStatus(text) {
+  document.getElementById("syncStatusText").textContent = text;
+}
+
+async function configureGasUrl() {
+  const current = getGasUrl();
+  const url = prompt("請貼上 Google Apps Script 部署的網頁應用程式網址（結尾為 /exec）：", current);
+  if (url === null) return;
+  const trimmed = url.trim();
+  if (!trimmed) {
+    localStorage.removeItem(GAS_URL_KEY);
+    setSyncStatus("未連結雲端（本機模式）");
+    return;
+  }
+  localStorage.setItem(GAS_URL_KEY, trimmed);
+  await syncFromCloud();
+}
+
+async function syncFromCloud() {
+  const url = getGasUrl();
+  if (!url) {
+    setSyncStatus("未連結雲端（本機模式）");
+    return;
+  }
+  setSyncStatus("雲端讀取中...");
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.ok && data.hasData && data.state) {
+      state = data.state;
+      localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(state));
+      document.getElementById("baseDateInput").value = state.baseDate || "2026-12-07";
+      renderAll();
+      setSyncStatus("已與雲端同步 ✓");
+    } else if (data.ok && !data.hasData) {
+      setSyncStatus("雲端尚無資料，將自動上傳本機資料...");
+      await pushStateToCloud();
+    } else {
+      setSyncStatus("雲端讀取異常：" + (data.error || "未知錯誤"));
+    }
+  } catch (err) {
+    setSyncStatus("雲端連線失敗（改用本機快取）");
+  }
+}
+
+function saveState() {
+  localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(state));
+  updateStatusBadges();
+  if (!getGasUrl()) return;
+  setSyncStatus("同步儲存中...");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(pushStateToCloud, 800);
+}
+
+async function pushStateToCloud() {
+  const url = getGasUrl();
+  if (!url) return;
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "saveState", state })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      setSyncStatus(`雲端已儲存 (${data.updatedAt.slice(11)}) ✓`);
+    } else {
+      setSyncStatus("雲端儲存失敗：" + data.error);
+    }
+  } catch (err) {
+    setSyncStatus("雲端儲存離線（已存本機）");
+  }
+}
+
+async function archiveOrderToCloud() {
+  const url = getGasUrl();
+  if (!url) {
+    alert("請先點擊右上角「設定 GAS 網址」連結 Google Sheets 雲端後端！");
+    return;
+  }
+  const dates = getDatesArray(10);
+  const orderRows = computeAllOrders().filter(r => r.schedSum > 0 || r.totalOrder > 0);
+  if (orderRows.length === 0) {
+    alert("目前沒有任何需要叫貨的品項。");
+    return;
+  }
+  const items = orderRows.map(r => {
+    const detail = dates.slice(2, 9).map((d, i) => {
+      const q = r.sched[i + 2] || 0;
+      return q > 0 ? `${d.label}(${d.dow}):${q}` : "";
+    }).filter(Boolean).join(" / ");
+    return {
+      vendorId: r.raw.vendorId,
+      vendor: r.raw.vendor,
+      code: r.raw.code,
+      name: r.raw.name,
+      unitName: r.raw.unitName,
+      totalOrder: r.schedSum || r.totalOrder,
+      schedDetail: detail
+    };
+  });
+
+  setSyncStatus("正在寫入訂貨歷史紀錄...");
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "archiveOrder", baseDate: state.baseDate, items })
+    });
+    const data = await res.json();
+    if (data.ok) {
+      setSyncStatus("已歸檔至 OrderHistory ✓");
+      alert(`已成功將 ${data.archivedCount} 筆訂貨明細寫入 Google Sheets「OrderHistory」分頁！`);
+    } else {
+      alert("寫入失敗：" + data.error);
+    }
+  } catch (err) {
+    alert("連線失敗：" + err.message);
+  }
+}
+
+/* ================= EXCEL (.XLSX) DIRECT IMPORTER ================= */
+function importExcelWorkbook(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: "array" });
+      parseWorkbookToState(wb);
+      saveState();
+      renderAll();
+      alert(`成功從「${file.name}」匯入 ${state.rawList.length} 項原物料與 ${state.recipesList.length} 項販售組合！`);
+    } catch (err) {
+      alert("解析 Excel 失敗：" + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function parseWorkbookToState(wb) {
+  // 1. 解析「原料驗收」或「食材DATA」建立 rawList
+  const rawMap = {};
+  const vendorSheet = wb.Sheets["廠商DATA"];
+  const vendorNameById = {};
+  if (vendorSheet) {
+    const vRows = XLSX.utils.sheet_to_json(vendorSheet, { header: 1 });
+    vRows.forEach(r => {
+      if (r[0] && r[1]) vendorNameById[String(r[0]).trim()] = String(r[1]).trim();
+    });
+  }
+
+  const rawSheet = wb.Sheets["原料驗收"] || wb.Sheets["食材DATA"];
+  if (rawSheet) {
+    const rows = XLSX.utils.sheet_to_json(rawSheet, { header: 1 });
+    rows.forEach((r, idx) => {
+      if (idx === 0) return;
+      const code = String(r[0] || r[2] || "").trim();
+      const name = String(r[1] || r[3] || "").trim();
+      if (!code || !name || !/^(7986|S\d|5986)/i.test(code)) return;
+      const vendorId = String(r[2] || "").trim();
+      const vendor = String(r[3] || vendorNameById[vendorId] || "").trim();
+      const minUnit = parseFloat(r[4]) || 1;
+      const packs = parseFloat(r[5]) || 1;
+      const safety = parseFloat(r[6]) || 1.05;
+      const unitName = String(r[7] || "箱").trim();
+      const isBakery = /麵包|熱狗|堡|可頌|肉桂|司康/.test(name);
+      rawMap[code] = {
+        code, name, vendorId, vendor, minUnit, packs,
+        prepUnit: minUnit, safety, unitName,
+        category: isBakery ? "bakery" : "prep",
+        directSale: false, price: 0
+      };
+    });
+  }
+
+  // 2. 解析「DATA」建立 recipesList (5986 組合與直售品)
+  const dataSheet = wb.Sheets["DATA"];
+  const recipes = [];
+  if (dataSheet) {
+    const rows = XLSX.utils.sheet_to_json(dataSheet, { header: 1 });
+    rows.forEach((r, idx) => {
+      if (idx === 0) return;
+      const code = String(r[0] || "").trim();
+      const name = String(r[1] || "").trim();
+      if (!code || !name || !/^(5986|7986|S\d)/i.test(code)) return;
+      const price = parseFloat(r[2]) || 0;
+      const comps = [];
+      // 檢查常見欄位配對 (原料貨號, 扣帳比例)
+      for (let c = 3; c < r.length - 1; c += 2) {
+        const rc = String(r[c] || "").trim();
+        const ratio = parseFloat(r[c + 1]);
+        if (rc && !isNaN(ratio) && ratio > 0) {
+          if (!rawMap[rc]) {
+            rawMap[rc] = {
+              code: rc, name: rc, vendorId: "", vendor: "",
+              minUnit: 1, packs: 1, prepUnit: 1, safety: 1.05,
+              unitName: "箱", category: "prep", directSale: false, price: 0
+            };
+          }
+          comps.push({
+            rawCode: rc,
+            ratio,
+            unitBase: (rawMap[rc].minUnit || 1) * (rawMap[rc].packs || 1)
+          });
+        }
+      }
+      if (comps.length > 0) {
+        recipes.push({ code, name, price, isDirect: false, components: comps });
+      } else if (rawMap[code]) {
+        rawMap[code].directSale = true;
+        rawMap[code].price = price;
+        recipes.push({
+          code, name, price, isDirect: true,
+          components: [{ rawCode: code, ratio: 1, unitBase: rawMap[code].minUnit * rawMap[code].packs }]
+        });
+      }
+    });
+  }
+
+  if (Object.keys(rawMap).length > 0) state.rawList = Object.values(rawMap);
+  if (recipes.length > 0) state.recipesList = recipes;
+}
+
+/* ================= INIT & HELPERS ================= */
+async function init() {
+  const saved = localStorage.getItem(LOCAL_CACHE_KEY) || localStorage.getItem("kiosk_system_state_v2");
+  if (saved) {
+    try { state = JSON.parse(saved); } catch (e) {}
+  }
+  document.getElementById("baseDateInput").value = state.baseDate || "2026-12-07";
+  document.getElementById("baseDateInput").addEventListener("change", (e) => {
+    state.baseDate = e.target.value;
+    saveState();
+    renderAll();
+  });
+
+  toggleFormMode();
+  if (document.getElementById("recipeRowsContainer").children.length === 0) {
+    addRecipeRow();
+    addRecipeRow();
+  }
+  renderAll();
+  if (getGasUrl()) {
+    await syncFromCloud();
+  }
+}
+
+function exportBackup() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `小站訂貨系統備份_${state.baseDate}.json`;
+  a.click();
+}
+
+function importBackup(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (parsed.rawList && parsed.recipesList) {
+        state = parsed;
+        document.getElementById("baseDateInput").value = state.baseDate;
+        saveState();
+        renderAll();
+        alert("備份還原並同步成功！");
+      } else {
+        alert("檔案格式不符。");
+      }
+    } catch (err) {
+      alert("讀取失敗：" + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+function switchTab(tabId, btn) {
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+  document.getElementById(tabId).classList.add("active");
+  if (btn) btn.classList.add("active");
+  renderAll();
+}
+
+function getDatesArray(count) {
+  const parts = (state.baseDate || "2026-12-07").split("-").map(Number);
+  const base = new Date(parts[0], parts[1] - 1, parts[2]);
+  const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
+  const arr = [];
+  for (let i = 0; i < count; i++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    arr.push({ label: `${mm}/${dd}`, dow: weekdays[d.getDay()], isWeekend: (d.getDay() === 0 || d.getDay() === 6) });
+  }
+  return arr;
+}
+
+/* ================= TAB 1: CATALOG & TYPEAHEAD ================= */
+function toggleFormMode() {
+  const t = document.getElementById("itemType").value;
+  document.getElementById("comboFields").style.display = (t === "5986") ? "block" : "none";
+  document.getElementById("rawFields").style.display = (t === "7986") ? "block" : "none";
+}
+
+function addRecipeRow(rawCode = "", ratio = 1) {
+  const container = document.getElementById("recipeRowsContainer");
+  const row = document.createElement("div");
+  row.style.cssText = "display:grid;grid-template-columns:2.4fr 1fr 1.2fr auto;gap:8px;align-items:center;margin-bottom:8px;";
+  const rawObj = state.rawList.find(r => r.code === rawCode);
+  const displayVal = rawObj ? `${rawObj.code} - ${rawObj.name}` : rawCode;
+  const baseInfo = rawObj ? `箱規: ${rawObj.minUnit * rawObj.packs} (${rawObj.unitName})` : "請選擇原料";
+
+  row.innerHTML = `
+    <div class="ac-wrap">
+      <input type="text" class="recipe-raw-input" value="${displayVal}" data-code="${rawCode}"
+        placeholder="輸入貨號或關鍵字 (如 7986 或 牛肉捲)..."
+        oninput="handleRawSearch(this)" onfocus="handleRawSearch(this)" onkeydown="handleRawKeydown(event, this)" />
+      <div class="ac-list"></div>
+    </div>
+    <input type="number" class="recipe-ratio-input" value="${ratio}" step="any" placeholder="扣帳比例/克數" />
+    <span class="recipe-base-hint" style="font-size:11px;color:var(--muted);">${baseInfo}</span>
+    <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()">刪</button>
+  `;
+  container.appendChild(row);
+}
+
+function handleRawSearch(inputEl) {
+  const q = inputEl.value.trim().toLowerCase();
+  const listEl = inputEl.parentElement.querySelector(".ac-list");
+  const matchedExact = state.rawList.find(r => `${r.code} - ${r.name}`.toLowerCase() === q || r.code.toLowerCase() === q);
+  if (!matchedExact) inputEl.dataset.code = "";
+
+  const hits = state.rawList.filter(r =>
+    !q || r.code.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || (r.vendor && r.vendor.toLowerCase().includes(q))
+  ).slice(0, 15);
+
+  if (hits.length === 0) {
+    listEl.innerHTML = `<div class="ac-item" style="color:#991b1b;">找不到符合的原物料，請先切換為 7986 建檔</div>`;
+  } else {
+    listEl.innerHTML = hits.map((r, idx) => `
+      <div class="ac-item ${idx === 0 ? 'active' : ''}" data-code="${r.code}" onmousedown="selectRawSuggestion(this, '${r.code}')">
+        <div><strong>${r.code}</strong> — ${r.name}</div>
+        <div class="ac-meta">廠商：${r.vendor || '未填'} ｜ 規格：${r.minUnit} × ${r.packs} = ${r.minUnit * r.packs} / ${r.unitName || '箱'}</div>
+      </div>
+    `).join("");
+  }
+  listEl.style.display = "block";
+}
+
+function handleRawKeydown(e, inputEl) {
+  const listEl = inputEl.parentElement.querySelector(".ac-list");
+  if (listEl.style.display !== "block") return;
+  const items = Array.from(listEl.querySelectorAll(".ac-item[data-code]"));
+  if (!items.length) return;
+  let activeIdx = items.findIndex(el => el.classList.contains("active"));
+
+  if (e.key === "ArrowDown") {
+    e.preventDefault();
+    items.forEach(el => el.classList.remove("active"));
+    activeIdx = (activeIdx + 1) % items.length;
+    items[activeIdx].classList.add("active");
+    items[activeIdx].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    items.forEach(el => el.classList.remove("active"));
+    activeIdx = (activeIdx - 1 + items.length) % items.length;
+    items[activeIdx].classList.add("active");
+    items[activeIdx].scrollIntoView({ block: "nearest" });
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (activeIdx >= 0) selectRawSuggestion(items[activeIdx], items[activeIdx].dataset.code);
+  } else if (e.key === "Escape") {
+    listEl.style.display = "none";
+  }
+}
+
+function selectRawSuggestion(itemEl, rawCode) {
+  const wrap = itemEl.closest(".ac-wrap");
+  const inputEl = wrap.querySelector(".recipe-raw-input");
+  const listEl = wrap.querySelector(".ac-list");
+  const row = wrap.parentElement;
+  const rawObj = state.rawList.find(r => r.code === rawCode);
+  if (rawObj) {
+    inputEl.value = `${rawObj.code} - ${rawObj.name}`;
+    inputEl.dataset.code = rawObj.code;
+    const hint = row.querySelector(".recipe-base-hint");
+    if (hint) hint.textContent = `箱規: ${rawObj.minUnit * rawObj.packs} (${rawObj.unitName || '箱'})`;
+  }
+  listEl.style.display = "none";
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".ac-wrap")) {
+    document.querySelectorAll(".ac-list").forEach(el => el.style.display = "none");
+  }
+});
+
+function saveNewItem() {
+  const type = document.getElementById("itemType").value;
+  const code = document.getElementById("itemCode").value.trim();
+  const name = document.getElementById("itemName").value.trim();
+  const price = parseFloat(document.getElementById("itemPrice").value) || 0;
+
+  if (!code || !name) {
+    alert("請填寫貨號與品名！");
+    return;
+  }
+
+  if (type === "7986") {
+    const vendorId = document.getElementById("rawVendorId").value.trim();
+    const vendor = document.getElementById("rawVendor").value.trim();
+    const unitName = document.getElementById("rawUnitName").value.trim() || "箱";
+    const minUnit = parseFloat(document.getElementById("rawMinUnit").value) || 1;
+    const packs = parseFloat(document.getElementById("rawPacks").value) || 1;
+    const safety = parseFloat(document.getElementById("rawSafety").value) || 1.05;
+    const category = document.getElementById("rawCategory").value;
+    const directSale = document.getElementById("rawDirectSale").checked;
+
+    const existingIdx = state.rawList.findIndex(r => r.code === code);
+    const rawObj = { code, name, vendorId, vendor, minUnit, packs, prepUnit: minUnit, safety, unitName, category, directSale, price };
+    if (existingIdx >= 0) state.rawList[existingIdx] = rawObj;
+    else state.rawList.unshift(rawObj);
+
+    const recIdx = state.recipesList.findIndex(r => r.code === code);
+    if (directSale) {
+      const recObj = {
+        code, name, price, isDirect: true,
+        components: [{ rawCode: code, ratio: 1, unitBase: minUnit * packs }]
+      };
+      if (recIdx >= 0) state.recipesList[recIdx] = recObj;
+      else state.recipesList.unshift(recObj);
+      if (!state.forecast[code]) state.forecast[code] = [0,0,0,0,0,0,0,0];
+    } else if (recIdx >= 0 && state.recipesList[recIdx].isDirect) {
+      state.recipesList.splice(recIdx, 1);
+    }
+  } else {
+    const rows = Array.from(document.querySelectorAll("#recipeRowsContainer > div"));
+    const components = [];
+    for (const r of rows) {
+      const inp = r.querySelector(".recipe-raw-input");
+      const rawCode = inp.dataset.code || inp.value.split("-")[0].trim();
+      const ratio = parseFloat(r.querySelector(".recipe-ratio-input").value) || 0;
+      if (!rawCode) continue;
+      const rawObj = state.rawList.find(x => x.code === rawCode);
+      if (!rawObj) {
+        alert(`原物料貨號「${rawCode}」尚未建檔，請先建立原物料主檔再設定配方！`);
+        return;
+      }
+      if (ratio <= 0) {
+        alert(`原物料「${rawCode}」的扣帳比例必須大於 0！`);
+        return;
+      }
+      components.push({ rawCode, ratio, unitBase: rawObj.minUnit * rawObj.packs });
+    }
+    if (components.length === 0) {
+      alert("5986 組合貨號至少需設定 1 項扣帳原料！");
+      return;
+    }
+    const recObj = { code, name, price, isDirect: false, components };
+    const recIdx = state.recipesList.findIndex(r => r.code === code);
+    if (recIdx >= 0) state.recipesList[recIdx] = recObj;
+    else state.recipesList.unshift(recObj);
+    if (!state.forecast[code]) state.forecast[code] = [0,0,0,0,0,0,0,0];
+  }
+
+  saveState();
+  renderAll();
+  alert(`已成功儲存「${code} - ${name}」！`);
+}
+
+function clearNewItemForm() {
+  document.getElementById("itemCode").value = "";
+  document.getElementById("itemName").value = "";
+  document.getElementById("itemPrice").value = "0";
+  document.getElementById("rawVendorId").value = "";
+  document.getElementById("rawVendor").value = "";
+  document.getElementById("rawDirectSale").checked = false;
+  document.getElementById("recipeRowsContainer").innerHTML = "";
+  addRecipeRow();
+  addRecipeRow();
+}
+
+function editItem(code, isRaw) {
+  switchTab("tab-catalog", document.querySelector('nav.tabs button[data-tab="tab-catalog"]'));
+  if (isRaw) {
+    const r = state.rawList.find(x => x.code === code);
+    if (!r) return;
+    document.getElementById("itemType").value = "7986";
+    toggleFormMode();
+    document.getElementById("itemCode").value = r.code;
+    document.getElementById("itemName").value = r.name;
+    document.getElementById("itemPrice").value = r.price || 0;
+    document.getElementById("rawVendorId").value = r.vendorId || "";
+    document.getElementById("rawVendor").value = r.vendor || "";
+    document.getElementById("rawUnitName").value = r.unitName || "箱";
+    document.getElementById("rawMinUnit").value = r.minUnit || 1;
+    document.getElementById("rawPacks").value = r.packs || 1;
+    document.getElementById("rawSafety").value = r.safety || 1.05;
+    document.getElementById("rawCategory").value = r.category || "prep";
+    document.getElementById("rawDirectSale").checked = !!r.directSale;
+  } else {
+    const rec = state.recipesList.find(x => x.code === code);
+    if (!rec) return;
+    if (rec.isDirect) { editItem(code, true); return; }
+    document.getElementById("itemType").value = "5986";
+    toggleFormMode();
+    document.getElementById("itemCode").value = rec.code;
+    document.getElementById("itemName").value = rec.name;
+    document.getElementById("itemPrice").value = rec.price || 0;
+    const container = document.getElementById("recipeRowsContainer");
+    container.innerHTML = "";
+    rec.components.forEach(c => addRecipeRow(c.rawCode, c.ratio));
+  }
+}
+
+function renderCatalogTable() {
+  const q = document.getElementById("catalogSearch").value.trim().toLowerCase();
+  const tbody = document.getElementById("catalogTbody");
+  const rows = [];
+
+  state.recipesList.filter(r => !r.isDirect).forEach(rec => {
+    if (q && !rec.code.toLowerCase().includes(q) && !rec.name.toLowerCase().includes(q)) return;
+    const compDesc = rec.components.map(c => {
+      const raw = state.rawList.find(x => x.code === c.rawCode);
+      return `${c.rawCode}(${raw ? raw.name.slice(0, 10) : '?'}) × ${c.ratio}`;
+    }).join(" ＋ ");
+    rows.push(`
+      <tr>
+        <td><span class="badge badge-5986">組合販售</span></td>
+        <td style="font-family:monospace;font-weight:700;">${rec.code}</td>
+        <td>${rec.name}</td>
+        <td style="font-size:12px;">${compDesc}</td>
+        <td class="center"><button class="btn btn-sm" onclick="editItem('${rec.code}', false)">編輯</button></td>
+      </tr>
+    `);
+  });
+
+  state.rawList.forEach(raw => {
+    if (q && !raw.code.toLowerCase().includes(q) && !raw.name.toLowerCase().includes(q) && !(raw.vendor || '').toLowerCase().includes(q)) return;
+    let badge = `<span class="badge badge-7986">原物料</span>`;
+    if (raw.directSale) badge = `<span class="badge badge-direct">直售原料</span>`;
+    else if (raw.category === "bakery") badge = `<span class="badge badge-bakery">麵包類</span>`;
+    rows.push(`
+      <tr>
+        <td>${badge}</td>
+        <td style="font-family:monospace;font-weight:700;">${raw.code}</td>
+        <td>${raw.name}</td>
+        <td style="font-size:12px;">${raw.vendor || '-'} ｜ ${raw.minUnit}×${raw.packs}/${raw.unitName} (係數${raw.safety})</td>
+        <td class="center"><button class="btn btn-sm" onclick="editItem('${raw.code}', true)">編輯</button></td>
+      </tr>
+    `);
+  });
+
+  tbody.innerHTML = rows.slice(0, 200).join("");
+}
+
+/* ================= TAB 2: POS PASTE & FORECAST ================= */
+function clearPosBox(which) {
+  document.getElementById(which === "wd" ? "pasteWeekday" : "pasteWeekend").value = "";
+}
+
+function parsePosText(text) {
+  const map = {};
+  const lines = text.split(/\r?\n/);
+  lines.forEach(line => {
+    const cols = line.split(/\t|,/).map(s => s.trim());
+    if (cols.length < 2) return;
+    let code = "", desc = "", qty = NaN;
+    if (cols[0].toLowerCase() === "items" && cols.length >= 4) {
+      code = cols[1];
+      desc = cols[2];
+      qty = parseFloat(cols[3]);
+    } else if (/^[0-9A-Za-z]{5,12}$/.test(cols[0]) && cols.length >= 3) {
+      code = cols[0];
+      desc = cols[1];
+      qty = parseFloat(cols[2]);
+    }
+    if (code && !isNaN(qty)) {
+      if (!map[code]) map[code] = { qty: 0, desc };
+      map[code].qty += qty;
+    }
+  });
+  return map;
+}
+
+function parsePosPaste() {
+  const wdText = document.getElementById("pasteWeekday").value.trim();
+  const weText = document.getElementById("pasteWeekend").value.trim();
+  if (!wdText && !weText) return;
+
+  const wdMap = wdText ? parsePosText(wdText) : null;
+  const weMap = weText ? parsePosText(weText) : null;
+
+  if (wdMap) {
+    Object.keys(state.salesData).forEach(k => state.salesData[k].wd = 0);
+    Object.entries(wdMap).forEach(([code, info]) => {
+      if (!state.salesData[code]) state.salesData[code] = { wd: 0, we: 0 };
+      state.salesData[code].wd = info.qty;
+    });
+    document.getElementById("wdParseStatus").textContent = `已解析平日銷售 ${Object.keys(wdMap).length} 筆品項`;
+  }
+  if (weMap) {
+    Object.keys(state.salesData).forEach(k => state.salesData[k].we = 0);
+    Object.entries(weMap).forEach(([code, info]) => {
+      if (!state.salesData[code]) state.salesData[code] = { wd: 0, we: 0 };
+      state.salesData[code].we = info.qty;
+    });
+    document.getElementById("weParseStatus").textContent = `已解析假日銷售 ${Object.keys(weMap).length} 筆品項`;
+  }
+
+  const knownCodes = new Set(state.recipesList.map(r => r.code));
+  const unmatched = [];
+  const allPasted = { ...(wdMap || {}), ...(weMap || {}) };
+  Object.entries(allPasted).forEach(([code, info]) => {
+    if (!knownCodes.has(code) && /^(5986|7986|S\d)/i.test(code) && info.qty > 0) {
+      unmatched.push({ code, desc: info.desc, qty: info.qty });
+    }
+  });
+  state.unmatchedPos = unmatched;
+
+  saveState();
+  renderForecastTable();
+  renderOrderTable();
+}
+
+function quickCreateFromUnmatched(code, desc) {
+  switchTab("tab-catalog", document.querySelector('nav.tabs button[data-tab="tab-catalog"]'));
+  document.getElementById("itemType").value = code.startsWith("5986") ? "5986" : "7986";
+  toggleFormMode();
+  document.getElementById("itemCode").value = code;
+  document.getElementById("itemName").value = desc;
+  if (!code.startsWith("5986")) document.getElementById("rawDirectSale").checked = true;
+}
+
+function applyAverageToForecast() {
+  state.recipesList.forEach(item => {
+    const s = state.salesData[item.code] || { wd: 0, we: 0 };
+    const wdAvg = Math.round(s.wd / 5);
+    const weAvg = Math.round(s.we / 2);
+    state.forecast[item.code] = [wdAvg, wdAvg, wdAvg, wdAvg, wdAvg, weAvg, weAvg, wdAvg];
+  });
+  saveState();
+  renderAll();
+}
+
+function updateForecastCell(code, dayIdx, val) {
+  if (!state.forecast[code]) state.forecast[code] = [0,0,0,0,0,0,0,0];
+  state.forecast[code][dayIdx] = parseFloat(val) || 0;
+  saveState();
+  renderForecastTable();
+}
+
+function renderForecastTable() {
+  const alertEl = document.getElementById("unmatchedAlert");
+  if (state.unmatchedPos && state.unmatchedPos.length > 0) {
+    alertEl.style.display = "block";
+    alertEl.innerHTML = `<strong>發現 ${state.unmatchedPos.length} 個小站銷售貨號尚未建檔（若不建檔將不會自動叫貨）：</strong>` +
+      state.unmatchedPos.map(u => `
+        <span style="display:inline-flex;align-items:center;gap:6px;background:#fff;padding:3px 8px;border-radius:4px;margin:4px 6px 0 0;border:1px solid #f59e0b;">
+          <code>${u.code}</code> ${u.desc} (售 ${u.qty})
+          <button class="btn btn-sm btn-primary" onclick="quickCreateFromUnmatched('${u.code}', '${u.desc.replace(/'/g, '')}')">一鍵帶入建檔</button>
+        </span>
+      `).join("");
+  } else {
+    alertEl.style.display = "none";
+  }
+
+  const dates = getDatesArray(8);
+  document.getElementById("forecastThead").innerHTML = `
+    <tr>
+      <th>銷售貨號</th>
+      <th>餐點名稱</th>
+      <th class="num">平日總量</th>
+      <th class="num">假日總量</th>
+      <th class="num" style="background:#e0f2fe;">平日日均</th>
+      <th class="num" style="background:#fef3c7;">假日日均</th>
+      ${dates.map(d => `<th class="center">${d.label}<br>(${d.dow})</th>`).join("")}
+      <th class="num">預估週加總</th>
+    </tr>
+  `;
+
+  const q = document.getElementById("forecastSearch").value.trim().toLowerCase();
+  const rows = state.recipesList.filter(item => {
+    if (q && !item.code.toLowerCase().includes(q) && !item.name.toLowerCase().includes(q)) return false;
+    return true;
+  }).map(item => {
+    const s = state.salesData[item.code] || { wd: 0, we: 0 };
+    const wdAvg = (s.wd / 5).toFixed(1);
+    const weAvg = (s.we / 2).toFixed(1);
+    const fc = state.forecast[item.code] || [0,0,0,0,0,0,0,0];
+    const sum = fc.reduce((a, b) => a + (Number(b) || 0), 0);
+    return `
+      <tr>
+        <td style="font-family:monospace;font-weight:700;">${item.code}</td>
+        <td>${item.name}</td>
+        <td class="num">${s.wd}</td>
+        <td class="num">${s.we}</td>
+        <td class="num" style="background:#f0f9ff;font-weight:600;">${wdAvg}</td>
+        <td class="num" style="background:#fffbeb;font-weight:600;">${weAvg}</td>
+        ${fc.map((v, idx) => `
+          <td class="center">
+            <input type="number" class="cell-input" value="${v}" min="0"
+              onchange="updateForecastCell('${item.code}', ${idx}, this.value)" />
+          </td>
+        `).join("")}
+        <td class="num" style="font-weight:700;color:var(--primary);">${sum}</td>
+      </tr>
+    `;
+  });
+  document.getElementById("forecastTbody").innerHTML = rows.join("");
+}
+
+/* ================= TAB 3: ORDERING CALCULATION ================= */
+function computeAllOrders() {
+  const demandWeek = {};
+  const demandNextMon = {};
+  state.rawList.forEach(r => { demandWeek[r.code] = 0; demandNextMon[r.code] = 0; });
+
+  state.recipesList.forEach(rec => {
+    const fc = state.forecast[rec.code] || [0,0,0,0,0,0,0,0];
+    const weekUnits = fc.slice(0, 7).reduce((a, b) => a + (Number(b) || 0), 0);
+    const nextMonUnits = Number(fc[7]) || 0;
+
+    rec.components.forEach(c => {
+      const raw = state.rawList.find(x => x.code === c.rawCode);
+      if (!raw) return;
+      const boxCap = (raw.minUnit || 1) * (raw.packs || 1);
+      const wBoxes = (weekUnits * c.ratio * (raw.safety || 1.05)) / boxCap;
+      const mBoxes = (nextMonUnits * c.ratio * (raw.safety || 1.05)) / boxCap;
+      demandWeek[raw.code] = (demandWeek[raw.code] || 0) + wBoxes;
+      demandNextMon[raw.code] = (demandNextMon[raw.code] || 0) + mBoxes;
+    });
+  });
+
+  return state.rawList.map(raw => {
+    const recInv = state.inventory[raw.code] || { inv: null, inTransit: 0, schedule: [0,0,0,0,0,0,0,0,0,0] };
+    const invVal = (recInv.inv === null || recInv.inv === "" || isNaN(Number(recInv.inv))) ? null : Number(recInv.inv);
+    const inTransit = Number(recInv.inTransit) || 0;
+    const wDem = demandWeek[raw.code] || 0;
+    const mDem = demandNextMon[raw.code] || 0;
+
+    const rawNetWeek = wDem - (invVal || 0) - inTransit;
+    const orderWeek = rawNetWeek > 0 ? Math.ceil(rawNetWeek) : 0;
+    const orderNextMon = mDem > 0 ? Math.ceil(mDem) : 0;
+    const totalOrder = orderWeek + orderNextMon;
+
+    const sched = recInv.schedule || [0,0,0,0,0,0,0,0,0,0];
+    const schedSum = sched.reduce((a, b) => a + (Number(b) || 0), 0);
+
+    const missingInv = (wDem > 0 || mDem > 0) && invVal === null;
+    const missingSched = totalOrder > 0 && schedSum !== totalOrder;
+
+    return {
+      raw, wDem, mDem, invVal, inTransit,
+      orderWeek, orderNextMon, totalOrder,
+      sched, schedSum, missingInv, missingSched
+    };
+  });
+}
+
+function updateStatusBadges() {
+  const rows = computeAllOrders();
+  const mInv = rows.filter(r => r.missingInv).length;
+  const mSched = rows.filter(r => r.missingSched).length;
+  document.getElementById("badgeMissingInv").textContent = `待填庫存：${mInv}`;
+  document.getElementById("badgeMissingSched").textContent = `未排進貨日：${mSched}`;
+}
+
+function jumpToMissing(type) {
+  switchTab("tab-order", document.querySelector('nav.tabs button[data-tab="tab-order"]'));
+  document.getElementById("orderFilter").value = (type === "inv") ? "missing_inv" : "missing_sched";
+  renderOrderTable();
+}
+
+function updateInvField(rawCode, field, val) {
+  if (!state.inventory[rawCode]) {
+    state.inventory[rawCode] = { inv: null, inTransit: 0, schedule: [0,0,0,0,0,0,0,0,0,0] };
+  }
+  if (field === "inv") {
+    state.inventory[rawCode].inv = (val === "") ? null : parseFloat(val);
+  } else if (field === "inTransit") {
+    state.inventory[rawCode].inTransit = parseFloat(val) || 0;
+  }
+  saveState();
+  renderOrderTable();
+}
+
+function updateSchedCell(rawCode, dayIdx, val) {
+  if (!state.inventory[rawCode]) {
+    state.inventory[rawCode] = { inv: null, inTransit: 0, schedule: [0,0,0,0,0,0,0,0,0,0] };
+  }
+  state.inventory[rawCode].schedule[dayIdx] = parseInt(val, 10) || 0;
+  saveState();
+  renderOrderTable();
+}
+
+function handleVerticalNav(e, cls) {
+  if (e.key === "Enter" || e.key === "ArrowDown") {
+    e.preventDefault();
+    const all = Array.from(document.querySelectorAll(`.${cls}`));
+    const idx = all.indexOf(e.target);
+    if (idx >= 0 && idx + 1 < all.length) {
+      all[idx + 1].focus();
+      all[idx + 1].select();
+    }
+  } else if (e.key === "ArrowUp") {
+    e.preventDefault();
+    const all = Array.from(document.querySelectorAll(`.${cls}`));
+    const idx = all.indexOf(e.target);
+    if (idx > 0) {
+      all[idx - 1].focus();
+      all[idx - 1].select();
+    }
+  }
+}
+
+function autoScheduleOrders() {
+  const rows = computeAllOrders();
+  rows.forEach(r => {
+    if (!state.inventory[r.raw.code]) {
+      state.inventory[r.raw.code] = { inv: null, inTransit: 0, schedule: [0,0,0,0,0,0,0,0,0,0] };
+    }
+    const s = [0,0,0,0,0,0,0,0,0,0];
+    if (r.orderWeek > 0) {
+      if (r.orderWeek === 1) {
+        s[3] = 1;
+      } else {
+        const half = Math.ceil(r.orderWeek / 2);
+        s[3] = half;
+        s[5] = r.orderWeek - half;
+      }
+    }
+    if (r.orderNextMon > 0) {
+      s[7] = r.orderNextMon;
+    }
+    state.inventory[r.raw.code].schedule = s;
+  });
+  saveState();
+  renderAll();
+}
+
+function renderOrderTable() {
+  const dates = getDatesArray(10);
+  document.getElementById("orderThead").innerHTML = `
+    <tr>
+      <th>廠商</th>
+      <th>原物料貨號</th>
+      <th>品名</th>
+      <th class="num">本週需求</th>
+      <th class="num">下週一需求</th>
+      <th class="center" style="background:#fef3c7;">盤點庫存</th>
+      <th class="center" style="background:#e0f2fe;">上週一<br>(週一/二到)</th>
+      <th class="num" style="background:#dbeafe;">本週訂貨<br>(進位)</th>
+      <th class="num" style="background:#f3e8ff;">下週一安全<br>(進位)</th>
+      ${dates.map(d => `<th class="center">${d.label}<br>(${d.dow})</th>`).join("")}
+      <th class="num">已排加總</th>
+    </tr>
+  `;
+
+  const filter = document.getElementById("orderFilter").value;
+  const q = document.getElementById("orderSearch").value.trim().toLowerCase();
+  const rows = computeAllOrders().filter(r => {
+    if (q && !r.raw.code.toLowerCase().includes(q) && !r.raw.name.toLowerCase().includes(q) && !(r.raw.vendor || '').toLowerCase().includes(q)) return false;
+    if (filter === "active") return r.wDem > 0 || r.mDem > 0 || (r.invVal !== null && r.invVal > 0);
+    if (filter === "missing_inv") return r.missingInv;
+    if (filter === "missing_sched") return r.missingSched;
+    return true;
+  });
+
+  document.getElementById("orderTbody").innerHTML = rows.map(r => {
+    const rowBg = r.missingSched ? "background:#fff1f2;" : (r.missingInv ? "background:#fffbeb;" : "");
+    return `
+      <tr style="${rowBg}">
+        <td>${r.raw.vendor || '-'}</td>
+        <td style="font-family:monospace;font-weight:700;">${r.raw.code}</td>
+        <td>${r.raw.name} <span style="color:var(--muted);font-size:11px;">(${r.raw.unitName})</span></td>
+        <td class="num">${r.wDem.toFixed(2)}</td>
+        <td class="num">${r.mDem.toFixed(2)}</td>
+        <td class="center">
+          <input type="number" class="cell-input inv-nav" value="${r.invVal === null ? '' : r.invVal}" placeholder="未填"
+            onchange="updateInvField('${r.raw.code}', 'inv', this.value)"
+            onkeydown="handleVerticalNav(event, 'inv-nav')" />
+        </td>
+        <td class="center">
+          <input type="number" class="cell-input transit-nav" value="${r.inTransit || ''}" placeholder="0"
+            onchange="updateInvField('${r.raw.code}', 'inTransit', this.value)"
+            onkeydown="handleVerticalNav(event, 'transit-nav')" />
+        </td>
+        <td class="num" style="font-weight:700;color:#1e40af;background:#eff6ff;">${r.orderWeek}</td>
+        <td class="num" style="font-weight:700;color:#6b21a8;background:#faf5ff;">${r.orderNextMon}</td>
+        ${r.sched.map((sv, idx) => `
+          <td class="center">
+            <input type="number" class="cell-input" style="width:46px;" value="${sv || ''}" min="0"
+              onchange="updateSchedCell('${r.raw.code}', ${idx}, this.value)" />
+          </td>
+        `).join("")}
+        <td class="num" style="font-weight:700;color:${r.schedSum === r.totalOrder ? '#166534' : '#dc2626'};">
+          ${r.schedSum} / ${r.totalOrder}
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+/* ================= TAB 4: PRINT SHEETS ================= */
+function renderPrintSheets() {
+  const dates = getDatesArray(10);
+  document.getElementById("printOrderTitle").textContent = `小站廠商訂貨單（訂貨日：${state.baseDate}）`;
+  document.getElementById("printOrderThead").innerHTML = `
+    <tr>
+      <th>廠編</th>
+      <th>廠商</th>
+      <th>原物料貨號</th>
+      <th>品名</th>
+      <th>單位</th>
+      ${dates.slice(2, 9).map(d => `<th class="center">${d.label}(${d.dow})</th>`).join("")}
+      <th class="num">叫貨總箱數</th>
+    </tr>
+  `;
+
+  const orderRows = computeAllOrders().filter(r => r.schedSum > 0 || r.totalOrder > 0);
+  orderRows.sort((a, b) => (a.raw.vendor || "").localeCompare(b.raw.vendor || ""));
+  document.getElementById("printOrderTbody").innerHTML = orderRows.map(r => `
+    <tr>
+      <td>${r.raw.vendorId || '-'}</td>
+      <td>${r.raw.vendor || '-'}</td>
+      <td style="font-family:monospace;">${r.raw.code}</td>
+      <td>${r.raw.name}</td>
+      <td>${r.raw.unitName}</td>
+      ${r.sched.slice(2, 9).map(v => `<td class="center">${v || 0}</td>`).join("")}
+      <td class="num" style="font-weight:700;">${r.schedSum || r.totalOrder}</td>
+    </tr>
+  `).join("");
+
+  const prepDates = getDatesArray(8);
+  const headerCols = `
+    <tr>
+      <th>原料貨號</th>
+      <th>品名</th>
+      <th>備貨單位</th>
+      ${prepDates.map(d => `<th class="center">${d.label}(${d.dow})</th>`).join("")}
+      <th class="num">週備貨加總</th>
+    </tr>
+  `;
+  document.getElementById("printPrepTitle").textContent = `備貨生產 1（一般食材退冰與備貨計劃｜基準日：${state.baseDate}）`;
+  document.getElementById("printPrepThead").innerHTML = headerCols;
+  document.getElementById("printBakeryTitle").textContent = `麵包生產計劃（麵包與熱狗堡類退冰/備貨｜基準日：${state.baseDate}）`;
+  document.getElementById("printBakeryThead").innerHTML = headerCols;
+
+  const prepMap = {};
+  state.recipesList.forEach(rec => {
+    const fc = state.forecast[rec.code] || [0,0,0,0,0,0,0,0];
+    rec.components.forEach(c => {
+      const raw = state.rawList.find(x => x.code === c.rawCode);
+      if (!raw || raw.category === "supply") return;
+      if (!prepMap[raw.code]) prepMap[raw.code] = { raw, daily: [0,0,0,0,0,0,0,0] };
+      fc.forEach((qty, idx) => {
+        prepMap[raw.code].daily[idx] += (Number(qty) || 0) * c.ratio;
+      });
+    });
+  });
+
+  const allPrep = Object.values(prepMap).filter(p => p.daily.some(v => v > 0));
+  const buildPrepRows = (list) => list.map(p => {
+    const unitDiv = p.raw.prepUnit || 1;
+    const roundedDaily = p.daily.map(v => Math.ceil(v / unitDiv));
+    const sum = roundedDaily.reduce((a, b) => a + b, 0);
+    return `
+      <tr>
+        <td style="font-family:monospace;">${p.raw.code}</td>
+        <td>${p.raw.name}</td>
+        <td>${unitDiv > 1 ? `每份 ${unitDiv}` : '個 / 份'}</td>
+        ${roundedDaily.map(v => `<td class="center">${v}</td>`).join("")}
+        <td class="num" style="font-weight:700;">${sum}</td>
+      </tr>
+    `;
+  }).join("");
+
+  document.getElementById("printPrepTbody").innerHTML = buildPrepRows(allPrep.filter(p => p.raw.category !== "bakery"));
+  document.getElementById("printBakeryTbody").innerHTML = buildPrepRows(allPrep.filter(p => p.raw.category === "bakery"));
+}
+
+function renderAll() {
+  renderCatalogTable();
+  renderForecastTable();
+  renderOrderTable();
+  renderPrintSheets();
+  updateStatusBadges();
+}
+
+init();
+</script>
+</body>
+</html>
